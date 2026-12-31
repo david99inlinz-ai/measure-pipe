@@ -1,0 +1,73 @@
+diff --git a/python/sculta_api/__init__.py b/python/sculta_api/__init__.py
+--- a/python/sculta_api/__init__.py
++++ b/python/sculta_api/__init__.py
+@@ -24,9 +24,28 @@
+ import re
+ import shutil
+ import subprocess
++from contextlib import contextmanager
++from contextvars import ContextVar
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any, Sequence
++
++
++_strict_unit_mode = ContextVar("sculta_strict_units", default=False)
++
++
++@contextmanager
++def strict_units():
++    token = _strict_unit_mode.set(True)
++    try:
++        yield
++    finally:
++        _strict_unit_mode.reset(token)
++
++
++def _require_unit(expected: str, actual: str) -> None:
++    if _strict_unit_mode.get() and actual != expected:
++        raise ValueError(f"expected unit {expected!r}, got {actual!r}")
+ 
+ 
+ class ScultaOperationError(RuntimeError):
+@@ -231,12 +250,15 @@
+         return self._pipe(f"scale({_fmt(sx)}, {_fmt(sy_v)}, {_fmt(sz_v)})", "scale", label)
+ 
+     def cut(self, other: Shape, *, label: str | None = None) -> Shape:
++        _require_unit(self.unit, other.unit)
+         return self._pipe(f"cut({other._expr})", "cut", label or f"cut#{len(self._steps)}")
+ 
+     def add(self, other: Shape, *, label: str | None = None) -> Shape:
++        _require_unit(self.unit, other.unit)
+         return self._pipe(f"add({other._expr})", "add", label or f"add#{len(self._steps)}")
+ 
+     def intersect(self, other: Shape, *, label: str | None = None) -> Shape:
++        _require_unit(self.unit, other.unit)
+         return self._pipe(
+             f"intersect({other._expr})", "intersect", label or f"intersect#{len(self._steps)}"
+         )
+@@ -387,6 +409,7 @@
+         self._parts: list[tuple[str, Shape]] = []
+ 
+     def add(self, name: str, shape: Shape) -> Assembly:
++        _require_unit(self._unit, shape.unit)
+         self._parts.append((name, shape))
+         return self
+ 
+@@ -454,6 +477,8 @@
+     if not shapes:
+         raise ValueError("hull() requires at least one Shape")
+     u = unit or shapes[0].unit
++    for shape in shapes:
++        _require_unit(u, shape.unit)
+     exprs = ", ".join(s._expr for s in shapes)
+     return Shape(f"hull([{exprs}])", unit=u, bin_path=shapes[0]._bin_path)
+ 
+@@ -462,5 +487,7 @@
+     if not shapes:
+         raise ValueError("merge() requires at least one Shape")
+     u = unit or shapes[0].unit
++    for shape in shapes:
++        _require_unit(u, shape.unit)
+     exprs = ", ".join(s._expr for s in shapes)
+     return Shape(f"merge([{exprs}])", unit=u, bin_path=shapes[0]._bin_path)

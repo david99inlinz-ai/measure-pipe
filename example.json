@@ -1,0 +1,7 @@
+{
+  "op": "cut", "unit": "mm",
+  "items": [
+    {"op": "box", "unit": "mm", "width": 100, "depth": 100, "height": 10},
+    {"op": "cylinder", "unit": "mm", "radius": 1, "height": 50}
+  ]
+}
